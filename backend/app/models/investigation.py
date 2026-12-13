@@ -1,3 +1,4 @@
+
 import enum
 import uuid
 from datetime import datetime
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -55,34 +57,48 @@ class Investigation(TimestampMixin, Base):
     explanation fields (ai_*), grounded in the evidence."""
 
     __tablename__ = "investigations"
+
     __table_args__ = (
         CheckConstraint(
             "confidence_pct >= 0 AND confidence_pct <= 100",
             name="ck_investigations_confidence_range",
         ),
         CheckConstraint(
-            "revenue_at_risk_paise >= 0", name="ck_investigations_risk_non_negative"
+            "revenue_at_risk_paise >= 0",
+            name="ck_investigations_risk_non_negative",
         ),
         Index("ix_investigations_merchant_created", "merchant_id", "created_at"),
         Index("ix_investigations_merchant_status", "merchant_id", "status"),
         Index("ix_investigations_merchant_category", "merchant_id", "failure_category"),
         Index("ix_investigations_merchant_source", "merchant_id", "source"),
         Index("ix_investigations_merchant_risk", "merchant_id", "risk_level"),
+
+        # At most one ACTIVE investigation per order.
+        # Resolved/dismissed investigations are unlimited.
+        Index(
+            "uq_investigations_one_active_per_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("status IN ('open','awaiting_approval')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
+
     merchant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("merchants.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
+
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("orders.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
+
     # The specific payment at the centre of the issue (NULL for abandoned checkouts).
     payment_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -96,21 +112,25 @@ class Investigation(TimestampMixin, Base):
         nullable=False,
         default=DataSource.SIMULATION,
     )
+
     status: Mapped[InvestigationStatus] = mapped_column(
         pg_enum(InvestigationStatus, "investigation_status", 30),
         nullable=False,
         default=InvestigationStatus.OPEN,
     )
+
     failure_category: Mapped[FailureCategory] = mapped_column(
         pg_enum(FailureCategory, "failure_category", 40),
         nullable=False,
         default=FailureCategory.UNKNOWN,
     )
+
     risk_level: Mapped[RiskLevel] = mapped_column(
         pg_enum(RiskLevel, "investigation_risk_level", 20),
         nullable=False,
         default=RiskLevel.MEDIUM,
     )
+
     verification_status: Mapped[VerificationStatus] = mapped_column(
         pg_enum(VerificationStatus, "investigation_verification_status", 30),
         nullable=False,
@@ -120,12 +140,15 @@ class Investigation(TimestampMixin, Base):
     revenue_at_risk_paise: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0
     )
+
     # Integer 0-100 (no floats).
     confidence_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     root_cause: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # List of facts quoted from stored data, e.g. [{"type": "event", "ref": "...", "detail": "..."}].
+
+    # List of facts quoted from stored data.
     evidence: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+
     # Ordered payment timeline built from events/payments.
     timeline: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
 
@@ -133,12 +156,14 @@ class Investigation(TimestampMixin, Base):
     ai_provider: Mapped[str] = mapped_column(
         String(30), nullable=False, default="rule_based"
     )
+
     ai_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     investigated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
     resolved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -146,6 +171,7 @@ class Investigation(TimestampMixin, Base):
     merchant: Mapped["Merchant"] = relationship()
     order: Mapped["Order"] = relationship()
     payment: Mapped["Payment | None"] = relationship()
+
     recommendations: Mapped[list["Recommendation"]] = relationship(
         back_populates="investigation",
         cascade="all, delete-orphan",
@@ -153,4 +179,7 @@ class Investigation(TimestampMixin, Base):
     )
 
     def __repr__(self) -> str:
-        return f"<Investigation {self.id} {self.failure_category.value if self.failure_category else None}>"
+        return (
+            f"<Investigation {self.id} "
+            f"{self.failure_category.value if self.failure_category else None}>"
+        )
