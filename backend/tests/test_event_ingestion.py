@@ -1084,3 +1084,111 @@ def test_mislabelled_event_is_durable_and_final_real_postgres(test_engine, commi
         assert row.processing_status is FAILED and row.event_type == "invalid"
         assert mark_event_failed(check, merchant_id=committed_merchant,
                                  event_pk=row.id, error=RuntimeError("x")) is False
+
+# ---------------------------------------------------------------------------
+# Payment state integration tests
+# ---------------------------------------------------------------------------
+
+from app.services.payment_state import ApplyOutcome
+from app.services.payment_state_part2 import apply_event
+
+
+def _store_and_apply_payment_event(db, merchant, body):
+    event_id = eid()
+    ingest(db, merchant, body, event_id=event_id, source=SIM)
+    event = get_event_by_event_id(db, merchant.id, event_id)
+    assert event is not None
+    outcome = apply_event(db, merchant.id, event.id)
+    return event, outcome
+
+
+def test_payment_state_order_paid_then_capture(db_session):
+    merchant = make_merchant(db_session)
+
+    _, order_outcome = _store_and_apply_payment_event(
+        db_session, merchant, order_paid_body()
+    )
+    assert order_outcome in (ApplyOutcome.APPLIED, ApplyOutcome.NOOP)
+
+    event, outcome = _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.captured")
+    )
+    assert outcome in (ApplyOutcome.APPLIED, ApplyOutcome.NOOP)
+    assert event.payment_id is not None
+
+
+def test_payment_state_processed_event_cannot_be_applied_twice(db_session):
+    merchant = make_merchant(db_session)
+
+    _store_and_apply_payment_event(
+        db_session, merchant, order_paid_body()
+    )
+    event, first_outcome = _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.captured")
+    )
+
+    assert first_outcome in (ApplyOutcome.APPLIED, ApplyOutcome.NOOP)
+    assert apply_event(db_session, merchant.id, event.id) == ApplyOutcome.ALREADY_FINAL
+
+
+def test_payment_state_refund_after_capture(db_session):
+    merchant = make_merchant(db_session)
+
+    _store_and_apply_payment_event(
+        db_session, merchant, order_paid_body()
+    )
+    _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.captured")
+    )
+
+    event, outcome = _store_and_apply_payment_event(
+        db_session, merchant, refund_body()
+    )
+
+    assert outcome in (
+        ApplyOutcome.APPLIED,
+        ApplyOutcome.NOOP,
+        ApplyOutcome.DUPLICATE_REFUND_IGNORED,
+    )
+    assert event.payment_id is not None
+
+
+def test_payment_authorized_then_captured_uses_same_payment(db_session):
+    merchant = make_merchant(db_session)
+
+    _store_and_apply_payment_event(
+        db_session, merchant, order_paid_body()
+    )
+
+    authorized_event, authorized_outcome = _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.authorized")
+    )
+    captured_event, captured_outcome = _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.captured")
+    )
+
+    assert authorized_outcome in (ApplyOutcome.APPLIED, ApplyOutcome.NOOP)
+    assert captured_outcome in (ApplyOutcome.APPLIED, ApplyOutcome.NOOP)
+    assert authorized_event.payment_id is not None
+    assert captured_event.payment_id == authorized_event.payment_id
+
+
+def test_duplicate_refund_notification_is_ignored(db_session):
+    merchant = make_merchant(db_session)
+
+    _store_and_apply_payment_event(
+        db_session, merchant, order_paid_body()
+    )
+    _store_and_apply_payment_event(
+        db_session, merchant, payment_body("payment.captured")
+    )
+
+    _, first_outcome = _store_and_apply_payment_event(
+        db_session, merchant, refund_body()
+    )
+    _, second_outcome = _store_and_apply_payment_event(
+        db_session, merchant, refund_body()
+    )
+
+    assert first_outcome == ApplyOutcome.APPLIED
+    assert second_outcome == ApplyOutcome.DUPLICATE_REFUND_IGNORED

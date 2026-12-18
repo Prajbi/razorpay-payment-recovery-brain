@@ -289,6 +289,7 @@ def _process_payment_event(
             vpa_masked=block.get("vpa_masked"),
         )
         db.add(payment)
+        db.flush()
         payments.append(payment)
 
     decision = decide_payment_transition(
@@ -634,7 +635,11 @@ def apply_event(
     else:
         raise UnsupportedEventTypeError("unsupported event type")
 
-    event.processing_status = EventProcessingStatus.PROCESSED
+    event.processing_status = (
+        EventProcessingStatus.IGNORED
+        if outcome == ApplyOutcome.DUPLICATE_REFUND_IGNORED
+        else EventProcessingStatus.PROCESSED
+    )
     event.processed_at = datetime.now(timezone.utc)
     event.processing_error = None
 
