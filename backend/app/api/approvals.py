@@ -1,15 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import CurrentMerchant, DbSession
 from app.models.approval import Approval, ApprovalDecision
-from app.models.recommendation import (
-    Recommendation,
-    RecommendationStatus,
-)
+from app.models.recommendation import Recommendation, RecommendationStatus
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 
@@ -17,6 +14,35 @@ router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 class ApprovalRequest(BaseModel):
     decision: ApprovalDecision
     note: str | None = Field(default=None, max_length=1000)
+
+
+@router.get("")
+def list_approvals(merchant: CurrentMerchant, db: DbSession):
+    rows = db.execute(
+        select(Approval, Recommendation)
+        .join(
+            Recommendation,
+            Approval.recommendation_id == Recommendation.id,
+        )
+        .where(Approval.merchant_id == merchant.id)
+        .order_by(Approval.decided_at.desc())
+    ).all()
+
+    return {
+        "items": [
+            {
+                "id": str(approval.id),
+                "recommendation_id": str(recommendation.id),
+                "action_type": recommendation.action_type.value,
+                "decision": approval.decision.value,
+                "note": approval.note,
+                "decided_at": approval.decided_at.isoformat(),
+                "expected_recovery_paise": recommendation.expected_recovery_paise,
+                "order_id": str(recommendation.order_id),
+            }
+            for approval, recommendation in rows
+        ]
+    }
 
 
 @router.post("/recommendations/{recommendation_id}")

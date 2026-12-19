@@ -372,6 +372,126 @@ export default function Home() {
                 <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">Merchant-scoped execution records · Simulation mode does not represent actual recovered payments</div>
               </div>
             </section>
+          ) : activeTab === "Investigations" ? (
+            <section className="space-y-6">
+              <div>
+                <p className="text-sm font-medium text-indigo-600">PAYMENT INTELLIGENCE</p>
+                <h2 className="mt-1 text-2xl font-semibold text-slate-900">Investigations</h2>
+                <p className="mt-2 text-sm text-slate-500">Review failed payments, understand root causes and inspect recovery recommendations.</p>
+              </div>
+
+              {notice && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+              {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Total investigations</p>
+                  <p className="mt-2 text-3xl font-semibold">{cases.length}</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Open cases</p>
+                  <p className="mt-2 text-3xl font-semibold">{cases.filter(c => c.status === "open").length}</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Revenue at risk</p>
+                  <p className="mt-2 text-3xl font-semibold">{money(cases.reduce((sum, c) => sum + c.revenue_at_risk_paise, 0))}</p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-200 p-5">
+                  <h3 className="font-semibold text-slate-900">Payment investigation queue</h3>
+                  <p className="mt-1 text-sm text-slate-500">Select a case to view its diagnosis and recommended actions.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3">Order</th>
+                        <th className="px-5 py-3">Failure</th>
+                        <th className="px-5 py-3">At risk</th>
+                        <th className="px-5 py-3">Risk</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {cases.map(c => (
+                        <tr key={c.id}>
+                          <td className="px-5 py-4 font-mono text-xs">{c.order_id.slice(0, 13)}…</td>
+                          <td className="px-5 py-4">{titleCase(c.failure_category)}</td>
+                          <td className="px-5 py-4 font-medium">{money(c.revenue_at_risk_paise)}</td>
+                          <td className="px-5 py-4"><span className={`rounded-full px-2 py-1 text-xs ${riskStyle(c.risk_level)}`}>{titleCase(c.risk_level)}</span></td>
+                          <td className="px-5 py-4">{titleCase(c.status)}</td>
+                          <td className="px-5 py-4">
+                            <button onClick={() => setSelected(c)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">Review case</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {cases.length === 0 && <p className="p-6 text-sm text-slate-500">No investigations found.</p>}
+                </div>
+              </div>
+            </section>
+          ) : activeTab === "Investigations" ? (
+            <section className="space-y-6">
+              <div>
+                <p className="text-sm font-medium text-indigo-600">PAYMENT INTELLIGENCE</p>
+                <h2 className="mt-1 text-2xl font-semibold text-slate-900">Investigations</h2>
+                <p className="mt-2 text-sm text-slate-500">Review failed payments, understand root causes and inspect recovery recommendations.</p>
+              </div>
+
+              {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Total investigations</p>
+                  <p className="mt-2 text-3xl font-semibold">{cases.length}</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Revenue at risk</p>
+                  <p className="mt-2 text-3xl font-semibold">{money(cases.reduce((sum,c)=>sum+c.revenue_at_risk_paise,0))}</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <p className="text-sm text-slate-500">Open cases</p>
+                  <p className="mt-2 text-3xl font-semibold">{cases.filter(c=>c.status==="open").length}</p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-200 p-5">
+                  <h3 className="font-semibold text-slate-900">Investigation register</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3">Order</th>
+                        <th className="px-5 py-3">Failure</th>
+                        <th className="px-5 py-3">Revenue at risk</th>
+                        <th className="px-5 py-3">Risk</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {cases.map(c => (
+                        <tr key={c.id}>
+                          <td className="px-5 py-4 font-mono text-xs">{c.order_id.slice(0,12)}…</td>
+                          <td className="px-5 py-4">{titleCase(c.failure_category)}</td>
+                          <td className="px-5 py-4 font-medium">{money(c.revenue_at_risk_paise)}</td>
+                          <td className="px-5 py-4"><span className={`rounded-full px-2 py-1 text-xs ${riskStyle(c.risk_level)}`}>{titleCase(c.risk_level)}</span></td>
+                          <td className="px-5 py-4">{titleCase(c.status)}</td>
+                          <td className="px-5 py-4"><button onClick={()=>setSelected(c)} className="font-medium text-indigo-600 hover:text-indigo-800">Review →</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {cases.length===0 && <p className="p-6 text-sm text-slate-500">No investigations available yet.</p>}
+                </div>
+              </div>
+            </section>
           ) : (
             <>
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
