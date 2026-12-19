@@ -11,6 +11,7 @@ from app.api.auth import router as auth_router
 from app.api.investigations import router as investigations_router
 from app.api.recovery import router as recovery_router
 from app.api.approvals import router as approvals_router
+from app.api.dashboard import router as dashboard_router
 
 from app.core.config import settings
 from app.core.database import engine
@@ -44,6 +45,7 @@ app.include_router(auth_router)
 app.include_router(investigations_router)
 app.include_router(recovery_router)
 app.include_router(approvals_router)
+app.include_router(dashboard_router)
 
 
 
